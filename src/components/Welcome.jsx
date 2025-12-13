@@ -7,88 +7,100 @@ const FONT_WEIGHT = {
     title: { min: 400, max: 900, base: 400 },
 };
 
-const renderText = (text, className, baseWeight) => {
-    return [...text].map((char, i) => (
+const renderText = (text, className, baseWeight) =>
+    [...text].map((char, i) => (
         <span
             key={i}
-            className={className}
-            style={{ fontVariationSettings: `'wght' ${baseWeight}` }}
+            className={`${className} inline-block`}
+            style={{
+                fontVariationSettings: `'wght' ${baseWeight}`,
+                willChange: "transform, font-variation-settings",
+            }}
         >
       {char === " " ? "\u00A0" : char}
     </span>
     ));
-};
 
-const setupTextHover = (container, type) => {
+const setupMagneticText = (container, type) => {
     if (!container) return;
 
     const letters = container.querySelectorAll("span");
-    const { min, max, base } = FONT_WEIGHT[type];
+    const { max, base } = FONT_WEIGHT[type];
 
-    gsap.set(letters, {
-        fontVariationSettings: `'wght' ${base}`,
-    });
-
-    const handleMouseMove = (e) => {
+    const handleMove = (e) => {
         const bounds = container.getBoundingClientRect();
-        const mouseX = e.clientX - bounds.left;
+        const mouseX = e.clientX;
+        const mouseY = e.clientY;
 
         letters.forEach((letter) => {
-            const { left, width } = letter.getBoundingClientRect();
-            const letterCenter = left - bounds.left + width / 2;
+            const rect = letter.getBoundingClientRect();
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
 
-            const distance = Math.abs(mouseX - letterCenter);
-            const intensity = Math.exp(-(distance ** 2) / 1500);
+            const dx = mouseX - centerX;
+            const dy = mouseY - centerY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
 
-            const weight = min + (max - min) * intensity;
+            // Magnetic strength
+            const maxDistance = 120;
+            const strength = Math.max(0, 1 - distance / maxDistance);
+
+            const x = dx * strength * 0.15;
+            const y = dy * strength * 0.15;
+
+            const weight = base + (max - base) * strength;
 
             gsap.to(letter, {
+                x,
+                y,
                 fontVariationSettings: `'wght' ${weight}`,
-                duration: 0.2,
+                duration: 0.25,
                 ease: "power3.out",
             });
         });
     };
 
-    const handleMouseLeave = () => {
-        gsap.to(letters, {
-            fontVariationSettings: `'wght' ${base}`,
-            duration: 0.6,
-            ease: "power3.out",
+    const reset = () => {
+        letters.forEach((letter) => {
+            gsap.to(letter, {
+                x: 0,
+                y: 0,
+                fontVariationSettings: `'wght' ${base}`,
+                duration: 0.4,
+                ease: "power3.out",
+            });
         });
     };
 
-    container.addEventListener("mousemove", handleMouseMove);
-    container.addEventListener("mouseleave", handleMouseLeave);
+    container.addEventListener("mousemove", handleMove);
+    container.addEventListener("mouseleave", reset);
 
     return () => {
-        container.removeEventListener("mousemove", handleMouseMove);
-        container.removeEventListener("mouseleave", handleMouseLeave);
+        container.removeEventListener("mousemove", handleMove);
+        container.removeEventListener("mouseleave", reset);
     };
 };
 
 const Welcome = () => {
+    const hoverTextRef = useRef(null);
     const titleRef = useRef(null);
-    const subtitleRef = useRef(null);
 
     useGSAP(() => {
-        const cleanupTitle = setupTextHover(titleRef.current, "title");
-        const cleanupSubtitle = setupTextHover(subtitleRef.current, "subtitle");
+        const cleanups = [
+            setupMagneticText(hoverTextRef.current, "subtitle"),
+            setupMagneticText(titleRef.current, "title"),
+        ];
 
-        return () => {
-            cleanupTitle?.();
-            cleanupSubtitle?.();
-        };
+        return () => cleanups.forEach((fn) => fn && fn());
     }, []);
 
     return (
         <section id="welcome">
-            <p ref={subtitleRef}>
-                {renderText(
-                    "Hey, I'm Rachit  Welcome to my",
-                    "text-3xl font-georama",
-                    100
-                )}
+            <p className="text-3xl font-georama">
+                Hey, I'm Rachit! -&nbsp;
+                <span ref={hoverTextRef} className="inline-block">
+          {renderText("Welcome to my", "", 100)}
+        </span>
             </p>
 
             <h1 ref={titleRef} className="mt-7">
